@@ -3,9 +3,10 @@ from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
 
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-FEATURE_FILE = BASE_DIR / "ml" / "healthy_features.csv"
+FEATURE_FILE = BASE_DIR / "ml" / "healthy_features_windowed.csv"
 
 
 def main():
@@ -27,13 +28,22 @@ def main():
     print("==============================")
     print(df.describe())
 
-    numeric_columns = df.select_dtypes(include="number").columns
+    numeric_columns = df.select_dtypes(
+        include="number"
+    ).columns
+
+    # ------------------------------------
+    # Feature Histograms
+    # ------------------------------------
 
     for column in numeric_columns:
 
-        plt.figure(figsize=(6,4))
+        plt.figure(figsize=(6, 4))
 
-        plt.hist(df[column], bins=10)
+        plt.hist(
+            df[column],
+            bins=10
+        )
 
         plt.title(column)
 
@@ -45,13 +55,23 @@ def main():
 
         plt.tight_layout()
 
-    plt.show()
+        plt.show()
+
+        # Close figure after displaying
+        plt.close()
+
+    # ------------------------------------
+    # Correlation Matrix
+    # ------------------------------------
 
     correlation = df[numeric_columns].corr()
 
-    plt.figure(figsize=(14,10))
+    plt.figure(figsize=(16, 12))
 
-    plt.imshow(correlation)
+    plt.imshow(
+        correlation,
+        aspect="auto"
+    )
 
     plt.colorbar()
 
@@ -71,6 +91,8 @@ def main():
     plt.tight_layout()
 
     plt.show()
+
+    plt.close()
 
 
 if __name__ == "__main__":

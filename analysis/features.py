@@ -18,15 +18,15 @@ def extract_features(df):
     features = {}
 
     # ------------------------------------
-    # Statistical Features (Per Axis)
+    # Statistical Features
     # ------------------------------------
 
-    for axis in ["ax", "ay", "az"]:
+    for column in ["ax", "ay", "az", "temperature"]:
 
-        stats = compute_statistics(df[axis])
+        stats = compute_statistics(df[column])
 
         for key, value in stats.items():
-            features[f"{axis}_{key}"] = value
+            features[f"{column}_{key}"] = value
 
     # ------------------------------------
     # Resultant Acceleration
@@ -42,7 +42,10 @@ def extract_features(df):
     # FFT Features
     # ------------------------------------
 
-    fft = compute_fft(vibration, sampling_frequency)
+    fft = compute_fft(
+        vibration,
+        sampling_frequency
+    )
 
     features["dominant_frequency"] = fft["dominant_frequency"]
     features["peak_magnitude"] = fft["peak_magnitude"]

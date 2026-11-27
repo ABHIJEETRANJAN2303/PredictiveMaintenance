@@ -7,35 +7,72 @@ import joblib
 import pandas as pd
 import serial
 
+
+# --------------------------------------------------
+# Project Path
+# --------------------------------------------------
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+
 sys.path.append(str(BASE_DIR))
+
 
 from analysis.preprocessing import preprocess
 from analysis.features import extract_features
 
-# -------------------------------------------------
-# Configuration
-# -------------------------------------------------
+
+# --------------------------------------------------
+# Serial Configuration
+# --------------------------------------------------
 
 SERIAL_PORT = "/dev/cu.usbserial-110"
 BAUD_RATE = 115200
 
+
+# --------------------------------------------------
+# Window Configuration
+# --------------------------------------------------
+
 WINDOW_SECONDS = 2
+
 TARGET_SAMPLING_RATE = 300
+
 BUFFER_SIZE = WINDOW_SECONDS * TARGET_SAMPLING_RATE
 
-# -------------------------------------------------
-# Load ML Objects
-# -------------------------------------------------
 
-model = joblib.load(BASE_DIR / "ml" / "isolation_forest.pkl")
-scaler = joblib.load(BASE_DIR / "ml" / "scaler.pkl")
-feature_columns = joblib.load(BASE_DIR / "ml" / "feature_columns.pkl")
-threshold = joblib.load(BASE_DIR / "ml" / "threshold.pkl")
+# --------------------------------------------------
+# ML Files
+# --------------------------------------------------
 
-# -------------------------------------------------
+MODEL_PATH = BASE_DIR / "ml" / "isolation_forest.pkl"
+
+SCALER_PATH = BASE_DIR / "ml" / "scaler.pkl"
+
+FEATURE_COLUMNS_PATH = BASE_DIR / "ml" / "feature_columns.pkl"
+
+THRESHOLD_PATH = BASE_DIR / "ml" / "threshold.pkl"
+
+
+# --------------------------------------------------
+# Load ML Components
+# --------------------------------------------------
+
+model = joblib.load(MODEL_PATH)
+
+scaler = joblib.load(SCALER_PATH)
+
+feature_columns = joblib.load(
+    FEATURE_COLUMNS_PATH
+)
+
+threshold = joblib.load(
+    THRESHOLD_PATH
+)
+
+
+# --------------------------------------------------
 # Serial Connection
-# -------------------------------------------------
+# --------------------------------------------------
 
 ser = serial.Serial(
     SERIAL_PORT,
@@ -45,30 +82,31 @@ ser = serial.Serial(
 
 time.sleep(2)
 
-# -------------------------------------------------
-# Rolling Buffer
-# -------------------------------------------------
 
-buffer = deque(maxlen=BUFFER_SIZE)
+# --------------------------------------------------
+# Rolling Buffer
+# --------------------------------------------------
+
+buffer = deque(
+    maxlen=BUFFER_SIZE
+)
+
 last_prediction_time = 0
 
 
-def get_prediction():
-    """
-    Returns:
-        {
-            status,
-            score,
-            threshold,
-            samples
-        }
+# --------------------------------------------------
+# Prediction Function
+# --------------------------------------------------
 
-    Returns None until the rolling buffer is full.
-    """
+def get_prediction():
 
     global last_prediction_time
 
     while True:
+
+        # ------------------------------------------
+        # Read ESP32 Serial Data
+        # ------------------------------------------
 
         line = ser.readline().decode(
             "utf-8",
@@ -80,30 +118,67 @@ def get_prediction():
 
         values = line.split(",")
 
-        if len(values) != 3:
+        # ESP32 sends:
+        # ax, ay, az, temperature
+
+        if len(values) != 4:
             continue
 
         try:
+
             ax = float(values[0])
+
             ay = float(values[1])
+
             az = float(values[2])
+
+            temperature = float(values[3])
+
         except ValueError:
+
             continue
 
+
+        # ------------------------------------------
+        # Add Sample To Buffer
+        # ------------------------------------------
+
+        timestamp = time.time()
+
         buffer.append([
-            time.time(),
+            timestamp,
             ax,
             ay,
-            az
+            az,
+            temperature
         ])
 
+
+        # ------------------------------------------
+        # Wait Until 2-Second Buffer Is Full
+        # ------------------------------------------
+
         if len(buffer) < BUFFER_SIZE:
+
             return None
 
-        if time.time() - last_prediction_time < 1:
+
+        # ------------------------------------------
+        # Predict At Most Once Per Second
+        # ------------------------------------------
+
+        current_time = time.time()
+
+        if current_time - last_prediction_time < 1:
+
             return None
 
-        last_prediction_time = time.time()
+        last_prediction_time = current_time
+
+
+        # ------------------------------------------
+        # Create DataFrame
+        # ------------------------------------------
 
         df = pd.DataFrame(
             list(buffer),
@@ -111,29 +186,70 @@ def get_prediction():
                 "timestamp",
                 "ax",
                 "ay",
-                "az"
+                "az",
+                "temperature"
             ]
         )
+
+
+        # ------------------------------------------
+        # Normalize Timestamp
+        # ------------------------------------------
 
         df["timestamp"] = (
             df["timestamp"]
             - df["timestamp"].iloc[0]
         )
 
+
+        # ------------------------------------------
+        # Preprocessing
+        # ------------------------------------------
+
         df = preprocess(df)
+
+
+        # ------------------------------------------
+        # Feature Extraction
+        # ------------------------------------------
 
         feature_vector = extract_features(df)
 
-        feature_df = pd.DataFrame([feature_vector])
+
+        feature_df = pd.DataFrame(
+            [feature_vector]
+        )
+
+
+        # ------------------------------------------
+        # Ensure Correct Feature Order
+        # ------------------------------------------
 
         feature_df = feature_df.reindex(
             columns=feature_columns,
             fill_value=0
         )
 
-        X = scaler.transform(feature_df)
+
+        # ------------------------------------------
+        # Scaling
+        # ------------------------------------------
+
+        X = scaler.transform(
+            feature_df
+        )
+
+
+        # ------------------------------------------
+        # Isolation Forest
+        # ------------------------------------------
 
         score = model.decision_function(X)[0]
+
+
+        # ------------------------------------------
+        # Final Decision
+        # ------------------------------------------
 
         status = (
             "NORMAL"
@@ -141,12 +257,21 @@ def get_prediction():
             else "ANOMALY"
         )
 
+
+        # ------------------------------------------
+        # Return Prediction
+        # ------------------------------------------
+
         return {
             "status": status,
+
+            # Internal ML value.
+            # Dashboard does not have to display it.
             "score": score,
+
             "threshold": threshold,
+
             "samples": len(df),
 
-            # For dashboard visualization
             "data": df.copy()
-}
+        }

@@ -1,3 +1,4 @@
+
 import sys
 import time
 from pathlib import Path
@@ -7,50 +8,79 @@ import joblib
 import pandas as pd
 import serial
 
-# -------------------------------------------------
-# Allow importing from project root
-# -------------------------------------------------
+
+# --------------------------------------------------
+# Project Path
+# --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
 sys.path.append(str(BASE_DIR))
 
 from analysis.preprocessing import preprocess
 from analysis.features import extract_features
 
-# -------------------------------------------------
-# Configuration
-# -------------------------------------------------
+
+# --------------------------------------------------
+# Serial Configuration
+# --------------------------------------------------
 
 SERIAL_PORT = "/dev/cu.usbserial-110"
 BAUD_RATE = 115200
 
+
+# --------------------------------------------------
+# Window Configuration
+# --------------------------------------------------
+
 WINDOW_SECONDS = 2
+
 TARGET_SAMPLING_RATE = 300
 
 BUFFER_SIZE = WINDOW_SECONDS * TARGET_SAMPLING_RATE
 
+
+# --------------------------------------------------
+# ML Files
+# --------------------------------------------------
+
 MODEL_PATH = BASE_DIR / "ml" / "isolation_forest.pkl"
+
 SCALER_PATH = BASE_DIR / "ml" / "scaler.pkl"
+
 FEATURE_COLUMNS_PATH = BASE_DIR / "ml" / "feature_columns.pkl"
+
 THRESHOLD_PATH = BASE_DIR / "ml" / "threshold.pkl"
 
-# -------------------------------------------------
-# Load ML Objects
-# -------------------------------------------------
+
+# --------------------------------------------------
+# Load ML Components
+# --------------------------------------------------
 
 print("\nLoading ML model...")
 
 model = joblib.load(MODEL_PATH)
+
 scaler = joblib.load(SCALER_PATH)
-feature_columns = joblib.load(FEATURE_COLUMNS_PATH)
-threshold = joblib.load(THRESHOLD_PATH)
+
+feature_columns = joblib.load(
+    FEATURE_COLUMNS_PATH
+)
+
+threshold = float(
+    joblib.load(THRESHOLD_PATH)
+)
 
 print("Model Loaded Successfully.")
-print(f"Healthy Threshold : {threshold:.6f}")
 
-# -------------------------------------------------
-# Connect ESP32
-# -------------------------------------------------
+print(f"Features Loaded : {len(feature_columns)}")
+
+print(f"Threshold       : {threshold:.6f}")
+
+
+# --------------------------------------------------
+# Serial Connection
+# --------------------------------------------------
 
 print(f"\nConnecting to {SERIAL_PORT}...")
 
@@ -63,23 +93,32 @@ ser = serial.Serial(
 time.sleep(2)
 
 print("ESP32 Connected.")
+
 print("\nWaiting for 2-second buffer to fill...\n")
 
-# -------------------------------------------------
+
+# --------------------------------------------------
 # Rolling Buffer
-# -------------------------------------------------
+# --------------------------------------------------
 
-buffer = deque(maxlen=BUFFER_SIZE)
+buffer = deque(
+    maxlen=BUFFER_SIZE
+)
 
-last_prediction_time = time.time()
+last_prediction_time = 0
 
-# -------------------------------------------------
-# Main Loop
-# -------------------------------------------------
+
+# --------------------------------------------------
+# Live Prediction Loop
+# --------------------------------------------------
 
 while True:
 
     try:
+
+        # ------------------------------------------
+        # Read ESP32 Serial Data
+        # ------------------------------------------
 
         line = ser.readline().decode(
             "utf-8",
@@ -91,15 +130,27 @@ while True:
 
         values = line.split(",")
 
-        if len(values) != 3:
+        # ESP32 sends:
+        # ax, ay, az, temperature
+
+        if len(values) != 4:
             continue
 
         try:
+
             ax = float(values[0])
             ay = float(values[1])
             az = float(values[2])
+            temperature = float(values[3])
+
         except ValueError:
+
             continue
+
+
+        # ------------------------------------------
+        # Add Sample To Buffer
+        # ------------------------------------------
 
         timestamp = time.time()
 
@@ -107,22 +158,34 @@ while True:
             timestamp,
             ax,
             ay,
-            az
+            az,
+            temperature
         ])
 
-        # Wait until the rolling buffer is full
+
+        # ------------------------------------------
+        # Wait For Full Buffer
+        # ------------------------------------------
+
         if len(buffer) < BUFFER_SIZE:
             continue
 
-        # Predict once every second
-        if time.time() - last_prediction_time < 1:
+
+        # ------------------------------------------
+        # Predict Once Per Second
+        # ------------------------------------------
+
+        current_time = time.time()
+
+        if current_time - last_prediction_time < 1:
             continue
 
-        last_prediction_time = time.time()
+        last_prediction_time = current_time
 
-        # -----------------------------------------
-        # Build DataFrame
-        # -----------------------------------------
+
+        # ------------------------------------------
+        # Create DataFrame
+        # ------------------------------------------
 
         df = pd.DataFrame(
             list(buffer),
@@ -130,65 +193,121 @@ while True:
                 "timestamp",
                 "ax",
                 "ay",
-                "az"
+                "az",
+                "temperature"
             ]
         )
 
-        # Convert timestamps to relative time
+
+        # ------------------------------------------
+        # Normalize Timestamp
+        # ------------------------------------------
+
         df["timestamp"] = (
             df["timestamp"]
             - df["timestamp"].iloc[0]
         )
 
-        # -----------------------------------------
-        # Preprocess
-        # -----------------------------------------
+
+        # ------------------------------------------
+        # Preprocessing
+        # ------------------------------------------
 
         df = preprocess(df)
 
-        # -----------------------------------------
+
+        # ------------------------------------------
         # Feature Extraction
-        # -----------------------------------------
+        # ------------------------------------------
 
         feature_vector = extract_features(df)
 
-        feature_df = pd.DataFrame([feature_vector])
+        feature_df = pd.DataFrame(
+            [feature_vector]
+        )
 
-        # Ensure same feature order used during training
+
+        # ------------------------------------------
+        # Ensure Correct Feature Order
+        # ------------------------------------------
+
         feature_df = feature_df.reindex(
             columns=feature_columns,
             fill_value=0
         )
 
-        # -----------------------------------------
-        # Scale Features
-        # -----------------------------------------
 
-        X = scaler.transform(feature_df)
+        # ------------------------------------------
+        # Scaling
+        # ------------------------------------------
 
-        # -----------------------------------------
-        # Compute Anomaly Score
-        # -----------------------------------------
-
-        anomaly_score = model.decision_function(X)[0]
-
-        status = (
-            "🟢 NORMAL"
-            if anomaly_score >= threshold
-            else "🔴 ANOMALY"
+        X = scaler.transform(
+            feature_df
         )
 
-        # -----------------------------------------
-        # Console Output
-        # -----------------------------------------
+
+        # ------------------------------------------
+        # Isolation Forest Score
+        # ------------------------------------------
+
+        score = float(
+            model.decision_function(X)[0]
+        )
+
+
+        # ------------------------------------------
+        # Threshold Decision
+        # ------------------------------------------
+
+        margin = score - threshold
+
+        status = (
+            "NORMAL"
+            if score >= threshold
+            else "ANOMALY"
+        )
+
+
+        # ------------------------------------------
+        # Display Result
+        # ------------------------------------------
 
         print("\n================================================")
-        print(f"Time            : {time.strftime('%H:%M:%S')}")
-        print(f"Status          : {status}")
-        print(f"Anomaly Score   : {anomaly_score:.6f}")
-        print(f"Threshold       : {threshold:.6f}")
-        print(f"Samples         : {len(df)}")
+
+        print(
+            f"Time         : {time.strftime('%H:%M:%S')}"
+        )
+
+        print(
+            f"Status       : {status}"
+        )
+
+        print(
+            f"Score        : {score:.6f}"
+        )
+
+        print(
+            f"Threshold    : {threshold:.6f}"
+        )
+
+        print(
+            f"Margin       : {margin:.6f}"
+        )
+
+        print(
+            f"Temperature  : {df['temperature'].iloc[-1]:.2f} °C"
+        )
+
+        print(
+            f"Samples      : {len(df)}"
+        )
+
+        print(
+            f"Features     : {len(feature_vector)}"
+        )
+
         print("================================================")
+
 
     except KeyboardInterrupt:
 
@@ -198,6 +317,9 @@ while True:
 
         break
 
+
     except Exception as e:
 
         print(f"\nError : {e}")
+
+        time.sleep(1)

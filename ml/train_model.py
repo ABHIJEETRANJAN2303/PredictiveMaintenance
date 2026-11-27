@@ -8,7 +8,7 @@ from sklearn.preprocessing import StandardScaler
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-FEATURE_FILE = BASE_DIR / "ml" / "healthy_features_windowed.csv"
+FEATURE_FILE = BASE_DIR / "ml" / "healthy_features_windowed_clean.csv"
 
 MODEL_FILE = BASE_DIR / "ml" / "isolation_forest.pkl"
 

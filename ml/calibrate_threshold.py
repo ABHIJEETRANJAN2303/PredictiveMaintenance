@@ -6,7 +6,7 @@ import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-FEATURE_FILE = BASE_DIR / "ml" / "healthy_features_windowed.csv"
+FEATURE_FILE = BASE_DIR / "ml" / "healthy_features_windowed_clean.csv"
 
 MODEL_FILE = BASE_DIR / "ml" / "isolation_forest.pkl"
 SCALER_FILE = BASE_DIR / "ml" / "scaler.pkl"
@@ -37,7 +37,7 @@ def main():
     mean = np.mean(scores)
     std = np.std(scores)
 
-    threshold = mean - 3 * std
+    threshold = mean - 0.5 * std
 
     print("\n======================================")
     print(f"Mean Score      : {mean:.6f}")

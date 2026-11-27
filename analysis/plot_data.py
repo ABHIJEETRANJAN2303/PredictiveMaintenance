@@ -3,7 +3,9 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
+
+
+DATA_DIR = Path("data/healthy")
 
 # Automatically pick the newest CSV
 latest_file = max(DATA_DIR.glob("*.csv"), key=lambda f: f.stat().st_mtime)

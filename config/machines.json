@@ -1,0 +1,68 @@
+{
+  "machines": [
+    {
+      "id": "manual_lathe_630rpm_05feed_aluminium",
+      "name": "Manual Lathe Machine",
+      "machine_type": "Manual Lathe",
+      "rpm": 630,
+      "feed_rate": 0.5,
+      "feed_rate_unit": "mm/rev",
+      "workpiece_material": "Aluminium",
+      "model_type": "Isolation Forest",
+      "model_dir": "ml",
+      "model_file": "isolation_forest.pkl",
+      "scaler_file": "scaler.pkl",
+      "feature_columns_file": "feature_columns.pkl",
+      "threshold_file": "threshold.pkl",
+      "status": "trained"
+    },
+    {
+      "id": "test_500rpm_9aa5ff13",
+      "name": "test",
+      "machine_type": "Manual Lathe",
+      "rpm": 500,
+      "feed_rate": 0.6,
+      "feed_rate_unit": "mm/rev",
+      "workpiece_material": "Aluminium",
+      "model_type": "Isolation Forest",
+      "model_dir": "models/test_500rpm_9aa5ff13",
+      "model_file": "isolation_forest.pkl",
+      "scaler_file": "scaler.pkl",
+      "feature_columns_file": "feature_columns.pkl",
+      "threshold_file": "threshold.pkl",
+      "status": "trained"
+    },
+    {
+      "id": "test2_500rpm_6de6659a",
+      "name": "test2",
+      "machine_type": "Manual Lathe",
+      "rpm": 500,
+      "feed_rate": 1.5,
+      "feed_rate_unit": "mm/rev",
+      "workpiece_material": "Cast Iron",
+      "model_type": "Isolation Forest",
+      "model_dir": "models/test2_500rpm_6de6659a",
+      "model_file": "isolation_forest.pkl",
+      "scaler_file": "scaler.pkl",
+      "feature_columns_file": "feature_columns.pkl",
+      "threshold_file": "threshold.pkl",
+      "status": "trained"
+    },
+    {
+      "id": "gdn_g14_lathe_500rpm_facaeefd",
+      "name": "GDN G14 LATHE",
+      "machine_type": "Milling Machine",
+      "rpm": 500,
+      "feed_rate": 1.5,
+      "feed_rate_unit": "mm/rev",
+      "workpiece_material": "Stainless Steel",
+      "model_type": "Isolation Forest",
+      "model_dir": "models/gdn_g14_lathe_500rpm_facaeefd",
+      "model_file": "isolation_forest.pkl",
+      "scaler_file": "scaler.pkl",
+      "feature_columns_file": "feature_columns.pkl",
+      "threshold_file": "threshold.pkl",
+      "status": "trained"
+    }
+  ]
+}
